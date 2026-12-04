@@ -6,7 +6,7 @@ import { createFetcher, type Fetcher } from './fetcher.js';
 import { FontLoadError } from './errors.js';
 import { IntervalSet } from './coverage.js';
 
-export const DEFAULT_NOTO_MANIFEST_URL = 'https://cdn.jsdelivr.net/gh/office-rs/fonts@v1/dist/v1/manifest.json';
+export const DEFAULT_NOTO_MANIFEST_URL = 'https://cdn.jsdelivr.net/gh/office-rs/fonts@v1.1/dist/v1/manifest.json';
 
 export interface FontRuntimeOptions {
   manifests: string[];

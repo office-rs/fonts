@@ -19,7 +19,7 @@ describe('FontRuntime', () => {
     // Tripwire: the repo publishes the CDN manifest at dist/v1/manifest.json
     // (see tools/make-packages.mjs / dist/v1); a wrong path 404s every default
     // integration at runtime while looking fine locally.
-    expect(DEFAULT_NOTO_MANIFEST_URL).toBe('https://cdn.jsdelivr.net/gh/office-rs/fonts@v1/dist/v1/manifest.json');
+    expect(DEFAULT_NOTO_MANIFEST_URL).toBe('https://cdn.jsdelivr.net/gh/office-rs/fonts@v1.1/dist/v1/manifest.json');
   });
   it('ready() merges default Noto manifest with user manifests', async () => {
     const s = await sha('slice-bytes');
