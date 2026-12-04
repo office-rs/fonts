@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Integrity gate for a sliced dist tree (spec 6.5): files parse, hashes/sizes match,
 codepoint union equals the source cmap (CJK region + common-0's preloaded family
-ASCII), budgets hold."""
+ASCII), every artifact carries the source's OS/2 code-page ranges, budgets hold."""
 import argparse, hashlib, json, sys
 from pathlib import Path
 from fontTools.ttLib import TTFont
@@ -47,12 +47,15 @@ def main() -> None:
                     fail(f"{key}/{s['id']} overlapping codepoints")
                 seen.update(range(lo, hi + 1))
             TTFont(root / s["url"])  # parses (woff2 needs brotli installed)
-        if args.sources and fam.get("slices"):
+        if args.sources:
             src_path = find_source(Path(args.sources), key)
             # collections: verify against face 0 (slice.py's default --face-index;
             # the manifest does not record the face a family was cut from)
             src = TTFont(src_path, fontNumber=0) if src_path.suffix.lower() == ".ttc" \
                 else TTFont(src_path)
+            check_code_pages(root, key, fam, src)
+            if not fam.get("slices"):
+                continue
             src_cps = set(src.getBestCmap())
             expected = ({cp for cp in src_cps if cp >= CJK_START}
                         | {cp for cp in src_cps if ASCII_LO <= cp <= ASCII_HI})
@@ -60,6 +63,23 @@ def main() -> None:
                 missing = len(expected - seen)
                 fail(f"{key} coverage mismatch, missing {missing} codepoints")
     print("verify: ok")
+
+def check_code_pages(root: Path, key: str, fam: dict, src: TTFont) -> None:
+    """Every artifact of a family carries the source face's OS/2
+    `ulCodePageRange1/2` verbatim (slice.py `emit`). Code-page ownership is a
+    property of the face: Word/WPS lay a CP932/936/949/950 font out on its
+    Windows box x 1.3 (rword `cjk_line_height.rs`), so a slice that lost the
+    bit renders with a different line height than its siblings."""
+    if "OS/2" not in src or src["OS/2"].version < 1:
+        return
+    want = (src["OS/2"].ulCodePageRange1, src["OS/2"].ulCodePageRange2)
+    for ref in filter(None, [fam.get("whole"), fam.get("full"), *fam.get("slices", [])]):
+        os2 = TTFont(root / ref["url"])["OS/2"]
+        got = (os2.ulCodePageRange1, os2.ulCodePageRange2)
+        if got != want:
+            fail(f"{key}/{ref['url']}: OS/2 code-page ranges "
+                 f"(0x{got[0]:08x}, 0x{got[1]:08x}) differ from the source "
+                 f"(0x{want[0]:08x}, 0x{want[1]:08x})")
 
 def check_file(root: Path, ref: dict, key: str) -> None:
     p = root / ref["url"]

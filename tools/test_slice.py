@@ -13,6 +13,9 @@ REPO = Path(__file__).resolve().parent.parent
 
 CJK_START = 0x2E80  # must mirror slice.py: only CJK codepoints get sliced
 ASCII_LO, ASCII_HI = 0x20, 0x7E  # must mirror slice.py: common-0 preloads family ASCII
+# OS/2 ulCodePageRange1 bits for CP932 / CP936 / CP949 / CP950 — the Word/WPS
+# CJK line-height trigger (rword crates/layout/src/cjk_line_height.rs)
+CJK_CODE_PAGE_BITS = (1 << 17) | (1 << 18) | (1 << 19) | (1 << 20)
 
 
 def run_slice(inp: str, key: str, extra: list[str] = []) -> tuple[Path, dict]:
@@ -77,6 +80,13 @@ def test_cjk_layout_common_then_blocks():
     assert_woff2_magic(out / commons[0]["url"])
     assert_woff2_magic(out / blocks[0]["url"])
     assert_woff2_magic(out / fam["full"]["url"])
+    # every slice is the same FACE as the source: OS/2 code-page ownership is
+    # a property of the font, not of the subset (see test_slices_keep_cjk_code_page_bits)
+    from fontTools.ttLib import TTFont as _TT
+    src_cp = src["OS/2"].ulCodePageRange1
+    for s in fam["slices"] + [fam["full"]]:
+        got = _TT(out / s["url"])["OS/2"].ulCodePageRange1
+        assert got == src_cp, f"{s['url']}: ulCodePageRange1 0x{got:08x} != source 0x{src_cp:08x}"
 
 
 def test_common0_preloads_family_ascii(tmp_path):
@@ -109,3 +119,66 @@ def test_common0_preloads_family_ascii(tmp_path):
             for lo, _hi in s["codepoints"]:
                 assert lo >= CJK_START, "ASCII leaked outside common-0"
     assert_woff2_magic(out / common0["url"])
+
+
+def test_slices_keep_cjk_code_page_bits(tmp_path):
+    # Word/WPS lay out a font whose OS/2 ulCodePageRange1 advertises a CJK
+    # code page (bits 17-20) on its Windows box x 1.3 (rword
+    # cjk_line_height.rs). fontTools prunes those bits per subset from the
+    # retained cmap, so every slice that happens not to carry the code page's
+    # probe characters lost them — all common-*/blk-* slices came out at
+    # 0x1 and rword fell back to the hhea box: 14 % shorter lines in the
+    # browser than in the native hosts using the same fonts whole.
+    from fontTools.ttLib import TTFont
+    from fontTools import subset as ft_subset
+
+    src_path = REPO / "sources/NotoSansCJKsc-Regular.otf"
+    # Make a source that DOES carry the CJK bits: the tiny helper pre-subsets
+    # with default options (which prune), so stamp the real source's ranges
+    # onto the tiny font first — exactly the state a commercial CJK font
+    # (SimSun & co: 0x40001) is in.
+    from _testutil import make_tiny_cjk_font
+    tiny = make_tiny_cjk_font(tmp_path / "cjk-with-bits.otf")
+    real_ranges = TTFont(src_path)["OS/2"]
+    tiny_font = TTFont(tiny)
+    assert real_ranges.ulCodePageRange1 & CJK_CODE_PAGE_BITS, "fixture: source has CJK bits"
+    tiny_font["OS/2"].ulCodePageRange1 = real_ranges.ulCodePageRange1
+    tiny_font["OS/2"].ulCodePageRange2 = real_ranges.ulCodePageRange2
+    tiny_font.save(tiny)
+    assert TTFont(tiny)["OS/2"].ulCodePageRange1 & CJK_CODE_PAGE_BITS
+
+    # Control: fontTools' default pruning drops the bits on a plain subset.
+    opts = ft_subset.Options()
+    plain = ft_subset.load_font(str(tiny), opts)
+    ss = ft_subset.Subsetter(opts)
+    ss.populate(text="的一是了我不在人有他这")
+    ss.subset(plain)
+    assert not (plain["OS/2"].ulCodePageRange1 & CJK_CODE_PAGE_BITS), \
+        "fixture: fontTools is expected to prune the CJK bits by default"
+
+    out, m = run_slice(
+        str(tiny), "cjkbits",
+        ["--freq", str(REPO / "tools/freq/junda.txt"),
+         "--common-count", "2", "--common-per-slice", "50",
+         "--block-size", "50"],
+    )
+    fam = m["families"]["cjkbits"]
+    assert fam["slices"] and fam["full"]
+    for s in fam["slices"] + [fam["full"]]:
+        os2 = TTFont(out / s["url"])["OS/2"]
+        assert os2.ulCodePageRange1 & CJK_CODE_PAGE_BITS, \
+            f"{s['url']}: CJK code-page bits pruned (0x{os2.ulCodePageRange1:08x})"
+        assert os2.ulCodePageRange1 == real_ranges.ulCodePageRange1, s["url"]
+        assert os2.ulCodePageRange2 == real_ranges.ulCodePageRange2, s["url"]
+
+
+def test_latin_whole_keeps_its_code_page_bits(tmp_path):
+    # A Latin family shipped whole must not gain CJK bits either: ranges are
+    # copied, never computed.
+    from fontTools.ttLib import TTFont
+    out, m = run_slice(str(REPO / "sources/NotoSans-Regular.ttf"), "notosans",
+                       ["--is-latin"])
+    got = TTFont(out / "notosans" / "regular.woff2")["OS/2"].ulCodePageRange1
+    src = TTFont(REPO / "sources/NotoSans-Regular.ttf")["OS/2"].ulCodePageRange1
+    assert got == src
+    assert not (got & CJK_CODE_PAGE_BITS)

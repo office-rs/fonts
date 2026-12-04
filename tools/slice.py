@@ -72,6 +72,14 @@ def emit(src: str, face_index: int, unicodes: list[int], out_path: Path,
 
     TTFont.save() only applies the woff2 flavor when `font.flavor` is set on the
     font object itself — Options.flavor alone does not survive a direct save.
+
+    OS/2 `ulCodePageRange1/2` are carried over from the source untouched: the
+    subsetter prunes them from the retained cmap by default, but code-page
+    ownership is a property of the FACE, not of the slice. Word and WPS lay a
+    font advertising CP932/936/949/950 (bits 17-20) out on its Windows box
+    scaled by 1.3 (rword `cjk_line_height.rs`, LibreOffice tdf#129808), and a
+    slice that lost the bit falls back to the hhea box — 14 % shorter lines,
+    different from slice to slice of the same family.
     """
     opts = subset.Options()
     opts.flavor = flavor
@@ -80,10 +88,15 @@ def emit(src: str, face_index: int, unicodes: list[int], out_path: Path,
     # load_font ignores fontNumber for ttc; reopen with the right face when needed
     font = TTFont(src, fontNumber=face_index) if src.lower().endswith(".ttc") \
         else subset.load_font(src, opts)
+    code_pages = None
+    if "OS/2" in font and font["OS/2"].version >= 1:
+        code_pages = (font["OS/2"].ulCodePageRange1, font["OS/2"].ulCodePageRange2)
     font.flavor = flavor
     ss = subset.Subsetter(opts)
     ss.populate(unicodes=unicodes)
     ss.subset(font)
+    if code_pages is not None and "OS/2" in font:
+        font["OS/2"].ulCodePageRange1, font["OS/2"].ulCodePageRange2 = code_pages
     out_path.parent.mkdir(parents=True, exist_ok=True)
     font.save(str(out_path))
 

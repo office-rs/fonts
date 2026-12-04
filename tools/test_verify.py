@@ -43,3 +43,44 @@ def test_verify_catches_corrupt_sha(tmp_path):
     (out / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
     r = subprocess.run([sys.executable, str(REPO / "tools/verify.py"), str(out / "manifest.json")], capture_output=True, text=True)
     assert r.returncode != 0
+
+
+def test_verify_catches_pruned_code_page_bits(tmp_path):
+    # A slice whose OS/2 ulCodePageRange lost the source's CJK bits renders at
+    # a different line height than its siblings (rword cjk_line_height.rs);
+    # the gate must refuse such a tree. Produced by slicing with fontTools'
+    # default pruning (what slice.py did before it carried the ranges over).
+    from fontTools.ttLib import TTFont
+    from _testutil import make_tiny_cjk_font
+    tiny = make_tiny_cjk_font(tmp_path / "notosanscjksc-tiny.otf")
+    real = TTFont(REPO / "sources/NotoSansCJKsc-Regular.otf")["OS/2"]
+    font = TTFont(tiny)
+    font["OS/2"].ulCodePageRange1 = real.ulCodePageRange1
+    font["OS/2"].ulCodePageRange2 = real.ulCodePageRange2
+    font.save(tiny)
+    out = tmp_path / "d"
+    subprocess.run([sys.executable, str(REPO / "tools/slice.py"),
+                    "--input", str(tiny),
+                    "--key", "notosanscjksc", "--freq", str(REPO / "tools/freq/junda.txt"),
+                    "--common-count", "1", "--common-per-slice", "50",
+                    "--block-size", "50", "--out", str(out)], check=True)
+    args = [sys.executable, str(REPO / "tools/verify.py"), str(out / "manifest.json"),
+            "--sources", str(tmp_path)]
+    r = subprocess.run(args, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    # Corrupt one slice's ranges the way the old slicer did.
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    slice_ref = manifest["families"]["notosanscjksc"]["slices"][0]
+    path = out / slice_ref["url"]
+    font = TTFont(path)
+    font["OS/2"].ulCodePageRange1 = 0x1
+    font["OS/2"].ulCodePageRange2 = 0
+    font.save(str(path))
+    import hashlib
+    data = path.read_bytes()
+    slice_ref["sha256"] = hashlib.sha256(data).hexdigest()
+    slice_ref["bytes"] = len(data)
+    (out / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    r = subprocess.run(args, capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "code-page ranges" in r.stderr, r.stderr
