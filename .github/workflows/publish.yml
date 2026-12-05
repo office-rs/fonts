@@ -1,0 +1,104 @@
+name: Publish fonts
+
+# 发布 4 个 npm 包：@office-rs/font-runtime + @office-rs/fonts-{notosans,
+# notosanscjksc,notoserifcjksc}。版本号来自各 packages/*/package.json
+# （发版 PR 里改好）；git tag / release 只用于选择源码。
+#
+# 认证：npm Trusted Publishers (OIDC) —— 无需 NPM_TOKEN secret、零维护。
+#
+# 前置条件（一次性，已在 npmjs.com 配置）：
+#   各包 Settings → Trusted Publisher：
+#     Publisher type: GitHub Actions
+#     Organization/user: office-rs
+#     Repository: fonts
+#     Workflow filename: publish.yml
+#
+# 陷阱（同 rword publish-sdk.yml）：actions/setup-node 的 registry-url 会往
+# ~/.npmrc 写一行 `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`。
+# OIDC 模式下不设 NODE_AUTH_TOKEN，这行展开为空，npm CLI 误以为有 auth 就
+# 不触发 OIDC，publish 报 ENEEDAUTH。必须在 setup-node 之后 sed 删掉。
+#
+# 补发已存在 tag（如 v1.1 发布当时失败、修好 workflow 后补发）：dispatch 时
+# checkout_ref 填该 tag。workflow_dispatch 运行的是所选 ref 上的 workflow
+# 文件——所以默认从 main 跑（文件在这里），checkout_ref 只决定发布哪份源码。
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      checkout_ref:
+        description: '要发布的源码 ref（tag 或 commit，如 v1.1）；留空 = main'
+        required: false
+        default: 'main'
+
+concurrency:
+  group: publish-fonts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC 必需：让 GitHub Actions 向 npm 请求签名 token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.checkout_ref }}
+
+      - name: Setup Python (verify.py / pytest)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install fonttools brotli pytest
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      # npm CLI 11.5.1+ 才支持 OIDC Trusted Publishers。Node 22 自带 npm 10.x，
+      # 必须升级。
+      - name: Upgrade npm CLI to >=11.5.1 (OIDC support)
+        run: npm install -g npm@latest
+
+      # 删除 setup-node 写入的空 _authToken 行，让 OIDC 流程接管认证。
+      - name: Strip empty _authToken from .npmrc (let OIDC kick in)
+        run: |
+          npmrc="${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          sed -i '/_authToken/d' "$npmrc"
+          echo "=== .npmrc after strip ==="
+          cat "$npmrc" || true
+
+      - name: Integrity gate (spec 6.5, includes OS/2 code-page ranges)
+        run: python tools/verify.py dist/v1/manifest.json --sources sources/
+
+      - name: Slicer + verify tests
+        run: python -m pytest tools/ -q
+
+      - name: Build + test font-runtime
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npm test
+
+      # 幂等：已发布过的 version 跳过（npm view 查不到该版本才 publish；
+      # 即使误判，npm 对重复 version 也会拒绝，不会覆盖）。
+      - name: Publish packages (skip versions already on npm)
+        env:
+          PKGS: font-runtime fonts-notosans fonts-notosanscjksc fonts-notoserifcjksc
+        run: |
+          set -e
+          for pkg in $PKGS; do
+            dir="packages/$pkg"
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if npm view "$name@$version" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+              echo "::notice::$name@$version already published, skipping"
+              continue
+            fi
+            echo "publishing $name@$version"
+            (cd "$dir" && npm publish --access public)
+          done
