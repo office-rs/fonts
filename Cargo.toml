@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/fonts"]
+
+# The office-rs/fonts workspace hosts the shared Rust font stack crate
+# (office-rs-fonts) beside the slicing pipeline and npm packages; see
+# crates/fonts/AGENTS.md for the crate's charter (spec 2026-12-18 §3.8).
