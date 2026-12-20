@@ -84,6 +84,24 @@ fn content_end(line: &parley::Line<'_, [u8; 4]>, is_rtl_layout: bool, text: &str
     end
 }
 
+/// The shaping stack's VISUAL glyph stream for a shaped layout — id and
+/// line-relative x per positioned glyph, in paint order. The oracle the
+/// fragment placement must reproduce bit for bit (the pre-3a path painted
+/// exactly this stream).
+pub fn visual_glyphs(shaped: &crate::text_shaper::ShapedLayout) -> Vec<(u32, f32, f32)> {
+    let mut out = Vec::new();
+    for line in shaped.layout.lines() {
+        for item in line.items() {
+            if let parley::PositionedLayoutItem::GlyphRun(gr) = item {
+                for g in gr.positioned_glyphs() {
+                    out.push((g.id, g.x, g.y));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Parley's `Whitespace::None` complement: exactly the characters its
 /// `to_whitespace` classifies as space / tab / newline / no-break space
 /// (NOT every Unicode `White_Space` char — U+3000 etc. are `None` there).
