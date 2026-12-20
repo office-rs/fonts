@@ -169,3 +169,12 @@ mod tests {
         let _ctx = loader.parley_context();
     }
 }
+
+/// `Default` (clippy::should_implement_trait): the inherent `default()`
+/// shadowed the trait method; the trait impl keeps every `FontSpec::default()`
+/// call site (rword's included) compiling while satisfying the lint.
+impl Default for FontSpec {
+    fn default() -> Self {
+        Self::sans_serif()
+    }
+}
