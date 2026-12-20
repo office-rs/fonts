@@ -15,8 +15,12 @@ pub mod font_strip_bitmaps;
 pub mod glyph;
 pub mod parley_font;
 pub mod registry;
+pub mod shaped_text;
 pub mod system_fonts;
 pub mod text_shaper;
+
+#[cfg(test)]
+mod shaped_text_tests;
 
 pub use font_loader::{FontLoader, FontSpec};
 pub use font_strip_bitmaps::strip_bitmap_strike_tables;
@@ -25,5 +29,8 @@ pub use parley_font::{
     canonical_slice_family, ParleyFontContext, INTERNAL_SLICE_FAMILY_PREFIX, SLICE_FAMILY_ALIASES,
 };
 pub use registry::{FontRegistrar, FontRegistry};
+pub use shaped_text::{
+    shape_line, BreakOpportunities, FontStyle, RunMetrics, ShapedCluster, ShapedRun, ShapedText,
+};
 pub use system_fonts::system_font_families;
 pub use text_shaper::{RunStyleInfo, ShapedLayout, TextShaper};
