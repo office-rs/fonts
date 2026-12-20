@@ -4,7 +4,7 @@
 //!
 //! Feature-gated `test-support`: never compiled into production builds.
 //! `rword-layout`'s differential test (plan Task 6) sweeps the golden
-//! corpus through [`parley_break_points`] and demands the same `(end,
+//! corpus through [`oracle_break_points`] and demands the same `(end,
 //! reason)` sequence from its own breaker.
 
 use crate::font_loader::FontSpec;
@@ -24,10 +24,11 @@ pub struct ParleyBreak {
     pub break_reason: u8,
 }
 
-/// Break `text` at `width` through Parley and report every line's content
-/// end and break reason. Same style/run construction as
+/// Break `text` at `width` through the shaping stack and report every
+/// line's content end and break reason — the oracle the layout breaker's
+/// differential sweep compares against. Same style/run construction as
 /// [`crate::shaped_text::shape_line`].
-pub fn parley_break_points(
+pub fn oracle_break_points(
     shaper: &mut TextShaper,
     text: &str,
     font_spec: &FontSpec,

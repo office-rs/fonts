@@ -4,7 +4,7 @@
 
 use crate::font_loader::{FontLoader, FontSpec};
 use crate::shaped_text::shape_line;
-use crate::test_support::{parley_break_points, ParleyBreak};
+use crate::test_support::{oracle_break_points, ParleyBreak};
 use crate::text_shaper::TextShaper;
 
 fn latin_shaper() -> TextShaper {
@@ -28,7 +28,7 @@ fn parley_break_points_wraps_at_the_same_offsets_as_parley_lines() {
     // "aaa bbb" exactly fits, "ccc" cannot: Parley must wrap once, the
     // trailing space of the break hanging off line 0's content end.
     let fit_two_words = advance_of(&mut shaper, "aaa bbb", &font_spec);
-    let breaks = parley_break_points(
+    let breaks = oracle_break_points(
         &mut shaper,
         text,
         &font_spec,
@@ -58,7 +58,7 @@ fn parley_break_points_single_line_at_full_width() {
     let font_spec = FontSpec::new("Noto Sans", 400, false).with_size(16.0);
     let text = "aaa bbb ccc";
     let full = advance_of(&mut shaper, text, &font_spec);
-    let breaks = parley_break_points(&mut shaper, text, &font_spec, &[], &[], full);
+    let breaks = oracle_break_points(&mut shaper, text, &font_spec, &[], &[], full);
     assert_eq!(
         breaks,
         vec![ParleyBreak {
@@ -74,7 +74,7 @@ fn parley_break_points_honour_explicit_breaks() {
     let mut shaper = latin_shaper();
     let font_spec = FontSpec::new("Noto Sans", 400, false).with_size(16.0);
     let text = "ab\ncd";
-    let breaks = parley_break_points(&mut shaper, text, &font_spec, &[], &[], f32::MAX);
+    let breaks = oracle_break_points(&mut shaper, text, &font_spec, &[], &[], f32::MAX);
     assert_eq!(
         breaks,
         vec![
