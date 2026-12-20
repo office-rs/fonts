@@ -168,24 +168,32 @@ impl ShapedText {
     /// Whether a wrapped line may END immediately before the cluster
     /// `(run, cluster)` — i.e. the cluster may start a new line.
     pub fn is_break_before(&self, run: usize, cluster: usize) -> bool {
-        let Some(run) = self.runs.get(run) else {
-            return false;
-        };
         match self.break_opportunities {
             BreakOpportunities::Populated => {
-                if cluster == 0 {
-                    // No cluster precedes this one in its run; the
-                    // opportunity (if any) lives on the previous run's
-                    // last cluster — not reachable in logical order here.
+                // The opportunity lives on the PREVIOUS cluster in logical
+                // order — across the run boundary when the cluster opens
+                // its run (runs with no clusters are skipped by
+                // `shape_line`).
+                if run >= self.runs.len() {
                     return false;
                 }
-                run.clusters
-                    .get(cluster - 1)
+                let (prev_run, prev_cluster) = if cluster == 0 {
+                    if run == 0 {
+                        return false;
+                    }
+                    (run - 1, self.runs[run - 1].clusters.len().saturating_sub(1))
+                } else {
+                    (run, cluster - 1)
+                };
+                self.runs[prev_run]
+                    .clusters
+                    .get(prev_cluster)
                     .is_some_and(|c| c.is_soft_line_break)
             }
-            BreakOpportunities::Fallback => run
-                .clusters
-                .get(cluster)
+            BreakOpportunities::Fallback => self
+                .runs
+                .get(run)
+                .and_then(|r| r.clusters.get(cluster))
                 .is_some_and(|c| self.fallback_contains(c.text_range.start)),
         }
     }
