@@ -268,6 +268,13 @@ pub fn shape_line(
     let mut any_soft_break = false;
     let mut total_advance = 0.0f32;
     for (_, run) in &runs {
+        // Skip run views with no clusters: the committed empty run of a
+        // trailing empty line (a text ending in a hard break shapes two
+        // lines, the second one empty) contributes nothing, and keeping it
+        // would hide the real last cluster from `runs.last()`.
+        if run.cluster_range().is_empty() {
+            continue;
+        }
         let font = run.font();
         let rm = run.metrics();
         // Style index per cluster: read off the cluster's first glyph.
