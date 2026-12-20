@@ -13,6 +13,11 @@ path = "src/lib.rs"
 # The font stack (layout redesign spec 2026-12-18 §3.8/§4): no workspace
 # dependency of any kind, dev-dependencies included — it sits below the
 # pagination engine that builds on it.
+[features]
+# Parley break points as the layout breaker's parity oracle (plan Task 2;
+# never on by default).
+test-support = []
+
 [dependencies]
 # Explicit versions (the rword root's `[workspace.dependencies]` anchors):
 # this crate leaves the rword workspace and must pin its own graph.

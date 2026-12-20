@@ -215,6 +215,25 @@ impl ShapedText {
 ///
 /// The existing `shape_text*` API stays for preedit / label / text-block;
 /// this entry point serves the paragraph breaker.
+/// The style/run construction of `TextShaper::shape_text_with_styles`,
+/// built into a Parley layout broken at `width`. `shape_line` passes
+/// `f32::MAX`; the test-support oracle passes real widths.
+pub(crate) fn built_layout(
+    shaper: &mut TextShaper,
+    text: &str,
+    font_spec: &FontSpec,
+    styles: &[RunStyleInfo],
+    split_ranges: &[std::ops::Range<usize>],
+    width: f32,
+) -> parley::Layout<[u8; 4]> {
+    let shaped = if styles.is_empty() && split_ranges.is_empty() {
+        shaper.shape_text(text, width, font_spec)
+    } else {
+        shaper.shape_text_with_styles(text, width, font_spec, styles, split_ranges)
+    };
+    shaped.layout
+}
+
 pub fn shape_line(
     shaper: &mut TextShaper,
     text: &str,
@@ -222,12 +241,7 @@ pub fn shape_line(
     styles: &[RunStyleInfo],
     split_ranges: &[std::ops::Range<usize>],
 ) -> ShapedText {
-    let shaped = if styles.is_empty() && split_ranges.is_empty() {
-        shaper.shape_text(text, f32::MAX, font_spec)
-    } else {
-        shaper.shape_text_with_styles(text, f32::MAX, font_spec, styles, split_ranges)
-    };
-    let layout = &shaped.layout;
+    let layout = built_layout(shaper, text, font_spec, styles, split_ranges, f32::MAX);
 
     // Runs are Parley's line-scoped run views (the same views today's
     // fragment extraction consumes). Sort each line's views by text start —

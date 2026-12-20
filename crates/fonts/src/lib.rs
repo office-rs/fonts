@@ -16,9 +16,13 @@ pub mod glyph;
 pub mod parley_font;
 pub mod registry;
 pub mod shaped_text;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod system_fonts;
 pub mod text_shaper;
 
+#[cfg(all(test, feature = "test-support"))]
+mod test_support_tests;
 #[cfg(test)]
 mod shaped_text_tests;
 
