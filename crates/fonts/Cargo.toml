@@ -13,11 +13,19 @@ path = "src/lib.rs"
 # The font stack (layout redesign spec 2026-12-18 §3.8/§4): no workspace
 # dependency of any kind, dev-dependencies included — it sits below the
 # pagination engine that builds on it.
+[features]
+# Parley break points as the layout breaker's parity oracle (plan Task 2;
+# never on by default).
+test-support = []
+
 [dependencies]
 # Explicit versions (the rword root's `[workspace.dependencies]` anchors):
 # this crate leaves the rword workspace and must pin its own graph.
 peniko = "0.6.1"
 swash = "0.2"
+# Soft line-break opportunities for ShapedText (UAX #14 rules; spec
+# 2026-12-18 §7.1 keeps the two opportunity paths consistent).
+unicode-linebreak = "0.1.5"
 
 # parley lives in mutually exclusive target tables (cargo UNIONS the
 # general [dependencies] with [target.*.dependencies], it does not

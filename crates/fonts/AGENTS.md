@@ -19,6 +19,10 @@ moved here from `rword-layout` as a pure move (phase 1): `parley_font.rs`
 the SansSerif fallback chain), `font_loader.rs` (`FontLoader` / `FontSpec`),
 `registry.rs` (the `FontRegistry` + the `FontRegistrar` seam with the
 font-set epoch), `system_fonts.rs` (native font-directory scan),
+`shaped_text.rs` (`shape_line` -> `ShapedText`: the owned cluster stream —
+per-cluster advance/break flags/cluster-relative glyphs — the layout breaker
+consumes; shaped at `f32::MAX` so Parley never wraps, soft-break
+opportunities come from `unicode-linebreak`, spec §7.1),
 `font_strip_bitmaps.rs` (the Vello 0.8 bitmap-strike workaround),
 `text_shaper.rs` (`TextShaper` and the `RWORD_PHASE` registers), `glyph.rs`
 (`Glyph` / `GlyphFont` / `GlyphRun` / `PreeditLayout` / `LabelLayout`).
