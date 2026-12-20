@@ -140,3 +140,61 @@ fn mandatory_breaks_carry_the_hard_break_flag() {
     );
     assert_eq!(shaped.text_len, text.len());
 }
+
+#[test]
+fn clusters_carry_style_indices_for_fragment_grouping() {
+    let mut shaper = shaper_with(&[&latin_font()]);
+    let font_spec = FontSpec::new("Noto Sans", 400, false).with_size(16.0);
+    // Underline only the second word: underline does not split the shaping
+    // run, so both words share one ShapedRun but must segment into two
+    // style_index groups (fragment extraction groups by style_index).
+    let styles = [crate::text_shaper::RunStyleInfo {
+        byte_start: "aa ".len(),
+        byte_end: "aa bb".len(),
+        font_size: None,
+        bold: false,
+        italic: false,
+        underline: true,
+        strike: false,
+        font_family: None,
+    }];
+    let shaped = shape_line(&mut shaper, "aa bb", &font_spec, &styles, &[]);
+    assert_eq!(shaped.runs.len(), 1, "one shaping run (underline merges)");
+    let clusters = &shaped.runs[0].clusters;
+    assert_eq!(clusters.len(), 5);
+    let style_of = |i: usize| clusters[i].style_index;
+    assert_eq!(style_of(0), style_of(1), "'aa' shares one style");
+    assert_ne!(
+        style_of(0), style_of(3),
+        "the underlined 'bb' resolves a different style"
+    );
+    assert_eq!(style_of(2), style_of(0), "the space keeps the plain style");
+}
+
+#[test]
+fn synthetic_bold_is_detected_for_regular_only_families() {
+    // Noto Sans has a real bold face? The repo ships Regular only, so a bold
+    // request must synthesize: run.synthesis().embolden() == true.
+    let mut shaper = shaper_with(&[&latin_font()]);
+    let font_spec = FontSpec::new("Noto Sans", 400, false).with_size(16.0);
+    let styles = [crate::text_shaper::RunStyleInfo {
+        byte_start: 0,
+        byte_end: 3,
+        font_size: None,
+        bold: true,
+        italic: false,
+        underline: false,
+        strike: false,
+        font_family: None,
+    }];
+    let shaped = shape_line(&mut shaper, "abc", &font_spec, &styles, &[]);
+    assert!(
+        shaped.runs.iter().all(|run| run.synthetic_bold),
+        "bold over a regular-only font synthesizes"
+    );
+    let plain = shape_line(&mut shaper, "abc", &font_spec, &[], &[]);
+    assert!(
+        plain.runs.iter().all(|run| !run.synthetic_bold),
+        "regular text does not synthesize"
+    );
+}

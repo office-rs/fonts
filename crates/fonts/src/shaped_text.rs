@@ -64,6 +64,10 @@ pub struct ShapedCluster {
     /// Glyphs positioned relative to the cluster start (first glyph at
     /// 0.0, y baseline-relative). Ligature components have none.
     pub glyphs: Vec<Glyph>,
+    /// Parley's resolved style index (constant within a shaping run;
+    /// fragment extraction segments a run's clusters by it — underline
+    /// changes split fragments without splitting the run).
+    pub style_index: u32,
     /// The cluster's source character, when one can be read from the text.
     pub source_char: Option<char>,
 }
@@ -79,6 +83,9 @@ pub struct ShapedRun {
     pub font_size: f32,
     /// Upright or slanted.
     pub font_style: FontStyle,
+    /// The selected face could not satisfy the requested weight — the
+    /// renderer must embolden synthetically (faux bold).
+    pub synthetic_bold: bool,
     /// Vertical metrics of the run.
     pub metrics: RunMetrics,
     /// Byte range of the run's text (line-scoped).
@@ -263,6 +270,12 @@ pub fn shape_line(
     for (_, run) in &runs {
         let font = run.font();
         let rm = run.metrics();
+        // Style index per cluster: read off the cluster's first glyph.
+        // Glyph-less clusters (ligature components, stripped newlines) keep
+        // the previous cluster's index — they always follow their
+        // glyph-carrying neighbour inside one shaping run, which a single
+        // resolved style serves.
+        let mut prev_style_index = 0u32;
         let clusters = run
             .clusters()
             .map(|c| {
@@ -270,6 +283,13 @@ pub fn shape_line(
                     any_soft_break = true;
                 }
                 total_advance += c.advance();
+                let style_index = match c.glyphs().next() {
+                    Some(g) => {
+                        prev_style_index = g.style_index() as u32;
+                        prev_style_index
+                    }
+                    None => prev_style_index,
+                };
                 ShapedCluster {
                     text_range: c.text_range(),
                     advance: c.advance(),
@@ -281,6 +301,7 @@ pub fn shape_line(
                     is_hard_line_break: c.is_hard_line_break(),
                     is_rtl: c.is_rtl(),
                     glyphs: cluster_relative_glyphs(&c),
+                    style_index,
                     source_char: text[c.text_range().start..].chars().next(),
                 }
             })
@@ -300,6 +321,7 @@ pub fn shape_line(
                 parley::FontStyle::Italic => FontStyle::Italic,
                 _ => FontStyle::Normal,
             },
+            synthetic_bold: run.synthesis().embolden(),
             metrics: RunMetrics {
                 ascender: rm.ascent,
                 descender: rm.descent,
