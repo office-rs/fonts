@@ -386,7 +386,12 @@ fn cluster_relative_glyphs(cluster: &parley::Cluster<'_, [u8; 4]>) -> Vec<Glyph>
             }
             Some(fx) => x - fx,
         };
-        out.push(Glyph { id: g.id, x, y: g.y });
+        out.push(Glyph {
+            id: g.id,
+            x,
+            y: g.y,
+            advance: g.advance,
+        });
     }
     out
 }

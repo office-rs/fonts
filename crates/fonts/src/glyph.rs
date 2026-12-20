@@ -10,6 +10,10 @@ pub struct Glyph {
     pub x: f32,
     /// Y offset from the fragment origin
     pub y: f32,
+    /// Pen advance of the glyph (shaping data — the fragment x
+    /// accumulation must walk the glyph stream, whose rounding differs
+    /// from the cluster advances under letter spacing).
+    pub advance: f32,
 }
 
 /// Font data for glyph rendering (peniko Blob wrapper)
