@@ -1,0 +1,49 @@
+[package]
+name = "office-rs-fonts"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+# publish surface decided in phase 5, spec §3.8
+publish = false
+
+[lib]
+name = "office_rs_fonts"
+path = "src/lib.rs"
+
+# The font stack (layout redesign spec 2026-12-18 §3.8/§4): no workspace
+# dependency of any kind, dev-dependencies included — it sits below the
+# pagination engine that builds on it.
+[dependencies]
+# Explicit versions (the rword root's `[workspace.dependencies]` anchors):
+# this crate leaves the rword workspace and must pin its own graph.
+peniko = "0.6.1"
+swash = "0.2"
+
+# parley lives in mutually exclusive target tables (cargo UNIONS the
+# general [dependencies] with [target.*.dependencies], it does not
+# replace, so a general entry would still switch the default features on
+# for ohos) — the same two tables as `rword-layout`:
+#
+# - ohos: parley's default `system` feature pulls fontique system
+#   enumeration, whose fontconfig backend (yeslogic-fontconfig-sys) cannot
+#   cross-compile for the ohos sysroot (pkg-config). rword never uses it —
+#   fonts are fed to the context explicitly
+#   (`ParleyFontContext::new_no_system_fonts()`), and on ohos they arrive
+#   via `register_font` exactly like the wasm line (spec §4.5).
+# - every other target: unchanged defaults (workspace anchor), so the
+#   existing native/web dependency graphs stay byte-identical.
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+parley = "0.8.0"
+
+# NOTE: workspace inheritance (`workspace = true`) does not honor a
+# `default-features = false` override here (the root anchor's implicit
+# defaults win — verified: `cargo tree -f "{p} {f}"` still showed
+# `parley default,std,system` for the ohos target), so the ohos entry
+# pins the SAME version directly. Cargo.lock keeps both entries on the
+# one parley 0.8.0; only the feature set differs, and only for ohos.
+[target.'cfg(target_env = "ohos")'.dependencies]
+parley = { version = "0.8.0", default-features = false, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# system_fonts.rs directory scan mmaps font files (name tables only)
+memmap2 = "0.9"

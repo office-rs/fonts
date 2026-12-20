@@ -1,0 +1,31 @@
+name: rust
+
+# office-rs-fonts (crates/fonts) — the shared Rust font stack crate
+# (spec 2026-12-18 §3.8). Consumed by rword (and rofd) by git rev, so
+# this workflow gates every change to the crate surface.
+
+on:
+  push:
+    branches: [main]
+    paths: ["crates/fonts/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["crates/fonts/**", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+
+jobs:
+  fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain (pinned by rust-toolchain.toml)
+        run: rustup show active-toolchain
+      - name: Install wasm32 + ohos targets
+        run: rustup target add wasm32-unknown-unknown x86_64-unknown-linux-ohos
+      - name: Test
+        run: cargo test -p office-rs-fonts
+      - name: Clippy (deny set — stock is zero)
+        run: cargo clippy --no-deps -p office-rs-fonts -- -D warnings
+      - name: Cross-check wasm
+        run: cargo check -p office-rs-fonts --target wasm32-unknown-unknown
+      - name: Cross-check ohos
+        run: cargo check -p office-rs-fonts --target x86_64-unknown-linux-ohos
