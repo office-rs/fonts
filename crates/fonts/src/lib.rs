@@ -39,5 +39,6 @@ pub use registry::{FontRegistrar, FontRegistry};
 pub use shaped_text::{
     shape_line, BreakOpportunities, FontStyle, RunMetrics, ShapedCluster, ShapedRun, ShapedText,
 };
+pub use vertical::{classify_vertical, shape_line_vertical, VerticalClass, VerticalInfo};
 pub use system_fonts::system_font_families;
 pub use text_shaper::{RunStyleInfo, ShapedLayout, TextShaper};
