@@ -20,11 +20,14 @@ pub mod shaped_text;
 pub mod test_support;
 pub mod system_fonts;
 pub mod text_shaper;
+pub mod vertical;
 
 #[cfg(all(test, feature = "test-support"))]
 mod test_support_tests;
 #[cfg(test)]
 mod shaped_text_tests;
+#[cfg(test)]
+mod vertical_tests;
 
 pub use font_loader::{FontLoader, FontSpec};
 pub use font_strip_bitmaps::strip_bitmap_strike_tables;

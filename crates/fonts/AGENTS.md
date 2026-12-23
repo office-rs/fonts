@@ -55,3 +55,16 @@ opportunities come from `unicode-linebreak`, spec §7.1),
   (`rword_layout::text_shaper::…`) until its consumers depend on it
   directly; new font API lands here first.
 - `publish = false`: the publish surface is decided in phase 5 (spec §3.8).
+- **Vertical text (phase 6b)**: `vertical.rs` shapes a `tbRl` line
+  horizontally with `vert`/`vrt2` GSUB pushed as whole-line defaults (Parley
+  0.8 forwards `StyleProperty::FontFeatures` to harfrust; there is no
+  per-range feature application — vertical paragraphs have no horizontal
+  runs, so whole-line is exact, ★ recorded per plan Task 0 Step 1) and tags
+  every cluster `Upright`/`Rotated` by SCRIPT (`classify_vertical` — never
+  by font coverage). `cluster.advance` under `shape_line_vertical` carries
+  the VERTICAL advance (vmtx via swash `glyph_metrics().scale(size)`, else
+  1 em — not swash's synthesized ascent+descent), so the layout breaker
+  consumes the stream mode-agnostically; `VerticalInfo.v_origin` is the
+  cell-top→baseline offset (VORG, else tsb+ymax, else hhea ascent).
+  Classification of ambiguous characters (`〜`, `…`, `—`, curly quotes,
+  halfwidth kana) is on the phase 6b WPS 对拍 list.
