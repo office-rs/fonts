@@ -192,6 +192,19 @@ impl TextShaper {
 
     /// Shape text with a maximum line width
     pub fn shape_text(&mut self, text: &str, max_width: f32, font_spec: &FontSpec) -> ShapedLayout {
+        self.shape_text_and_features(text, max_width, font_spec, &[])
+    }
+
+    /// [`TextShaper::shape_text`] with extra shaping features appended
+    /// after the default `liga=0` (phase 6b: `vert`/`vrt2` for vertical
+    /// lines).
+    pub(crate) fn shape_text_and_features(
+        &mut self,
+        text: &str,
+        max_width: f32,
+        font_spec: &FontSpec,
+        extra_features: &[(parley::setting::Tag, u16)],
+    ) -> ShapedLayout {
         let t_total = phase::now();
 
         let t = phase::now();
@@ -208,46 +221,14 @@ impl TextShaper {
         // Disable standard ligatures — see `shape_text_with_styles` for why.
         // `Tag::new` is const and total for a 4-byte array — the
         // assert-free equivalent of the `parse("liga").expect(..)` dance.
-        let liga_tag = parley::setting::Tag::new(b"liga");
-        builder.push_default(StyleProperty::FontFeatures(parley::FontFeatures::List(
-            Cow::Borrowed(&[FontFeature::new(liga_tag, 0)]),
+        builder.push_default(StyleProperty::FontFeatures(feature_list(
+            extra_features,
         )));
         phase::record(&phase::STYLES, t);
 
-        // Build the layout
-        let t = phase::now();
-        let mut layout = builder.build(text);
-        phase::record(&phase::BUILD, t);
-
-        // Break lines with width constraint
-        let t = phase::now();
-        layout.break_all_lines(Some(max_width));
-        phase::record(&phase::BREAK, t);
-
-        // Calculate total dimensions
-        let total_width = layout.width();
-        let total_height = layout.height();
-        let line_count = layout.len();
-
-        let line_height = if line_count > 0 {
-            total_height / line_count as f32
-        } else {
-            font_spec.size * 1.2
-        };
-
-        let shaped = ShapedLayout {
-            width: total_width,
-            height: if total_height > 0.0 {
-                total_height
-            } else {
-                line_height
-            },
-            line_count: line_count.max(1),
-            line_height,
-            layout,
-        };
+        let layout = finish_build(builder, text, max_width, font_spec);
         phase::record(&phase::TOTAL, t_total);
-        shaped
+        layout
     }
 
     /// Shape text with per-run style overrides.
@@ -269,6 +250,28 @@ impl TextShaper {
         font_spec: &FontSpec,
         run_styles: &[RunStyleInfo],
         sdt_split_ranges: &[std::ops::Range<usize>],
+    ) -> ShapedLayout {
+        self.shape_text_with_styles_and_features(
+            text,
+            max_width,
+            font_spec,
+            run_styles,
+            sdt_split_ranges,
+            &[],
+        )
+    }
+
+    /// [`TextShaper::shape_text_with_styles`] with extra shaping features
+    /// appended after the default `liga=0` (phase 6b: `vert`/`vrt2` for
+    /// vertical lines).
+    pub(crate) fn shape_text_with_styles_and_features(
+        &mut self,
+        text: &str,
+        max_width: f32,
+        font_spec: &FontSpec,
+        run_styles: &[RunStyleInfo],
+        sdt_split_ranges: &[std::ops::Range<usize>],
+        extra_features: &[(parley::setting::Tag, u16)],
     ) -> ShapedLayout {
         let t_total = phase::now();
 
@@ -321,9 +324,8 @@ impl TextShaper {
         // cmap-verifiable ID, which Vello renders correctly.
         // `Tag::new` is const and total for a 4-byte array — the
         // assert-free equivalent of the `parse("liga").expect(..)` dance.
-        let liga_tag = parley::setting::Tag::new(b"liga");
-        builder.push_default(StyleProperty::FontFeatures(parley::FontFeatures::List(
-            Cow::Borrowed(&[FontFeature::new(liga_tag, 0)]),
+        builder.push_default(StyleProperty::FontFeatures(feature_list(
+            extra_features,
         )));
 
         // Per-run style overrides
@@ -411,40 +413,11 @@ impl TextShaper {
         }
         phase::record(&phase::STYLES, t);
 
-        let t = phase::now();
-        let mut layout = builder.build(text);
-        phase::record(&phase::BUILD, t);
-
-        let t = phase::now();
-        layout.break_all_lines(Some(max_width));
-        phase::record(&phase::BREAK, t);
-
-        let total_width = layout.width();
-        let total_height = layout.height();
-        let line_count = layout.len();
-
-        let line_height = if line_count > 0 {
-            total_height / line_count as f32
-        } else {
-            font_spec.size * 1.2
-        };
-
-        let shaped = ShapedLayout {
-            width: total_width,
-            height: if total_height > 0.0 {
-                total_height
-            } else {
-                line_height
-            },
-            line_count: line_count.max(1),
-            line_height,
-            layout,
-        };
+        let shaped = finish_build(builder, text, max_width, font_spec);
         phase::record(&phase::TOTAL, t_total);
         shaped
     }
 
-    /// Measure text size (single-line, no wrapping)
     pub fn measure_text(&mut self, text: &str, font_spec: &FontSpec) -> (f32, f32, f32) {
         let shaped = self.shape_text(text, f32::MAX, font_spec);
         let baseline = shaped.line_height * 0.8;
@@ -456,6 +429,59 @@ impl Default for TextShaper {
     fn default() -> Self {
         Self::new(FontLoader::new())
     }
+}
+
+/// The shared build → break → dimension tail of the two shaping entry
+/// points (a free function — the builder holds the shaper's borrows).
+fn finish_build(
+    builder: parley::RangedBuilder<'_, [u8; 4]>,
+    text: &str,
+    max_width: f32,
+    font_spec: &FontSpec,
+) -> ShapedLayout {
+    let t = phase::now();
+    let mut layout = builder.build(text);
+    phase::record(&phase::BUILD, t);
+
+    let t = phase::now();
+    layout.break_all_lines(Some(max_width));
+    phase::record(&phase::BREAK, t);
+
+    let total_width = layout.width();
+    let total_height = layout.height();
+    let line_count = layout.len();
+
+    let line_height = if line_count > 0 {
+        total_height / line_count as f32
+    } else {
+        font_spec.size * 1.2
+    };
+
+    ShapedLayout {
+        width: total_width,
+        height: if total_height > 0.0 {
+            total_height
+        } else {
+            line_height
+        },
+        line_count: line_count.max(1),
+        line_height,
+        layout,
+    }
+}
+
+/// The shaping feature list: `liga=0` first, then the caller's extras
+/// (`vert`/`vrt2` under vertical shaping). One owned `FontFeatures::List`
+/// — pushing a list REPLACES Parley's feature set, so every entry must
+/// ride the same list.
+fn feature_list(extra_features: &[(parley::setting::Tag, u16)]) -> parley::FontFeatures<'static> {
+    let liga_tag = parley::setting::Tag::new(b"liga");
+    let mut features = Vec::with_capacity(1 + extra_features.len());
+    features.push(FontFeature::new(liga_tag, 0));
+    for (tag, value) in extra_features {
+        features.push(FontFeature::new(*tag, *value));
+    }
+    parley::FontFeatures::List(Cow::Owned(features))
 }
 
 #[cfg(test)]

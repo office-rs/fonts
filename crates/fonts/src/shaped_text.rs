@@ -70,6 +70,10 @@ pub struct ShapedCluster {
     pub style_index: u32,
     /// The cluster's source character, when one can be read from the text.
     pub source_char: Option<char>,
+    /// Vertical behavior (phase 6b): `Some` under vertical shaping —
+    /// [`crate::vertical::shape_line_vertical`]; `None` keeps the
+    /// horizontal meaning of every other field.
+    pub vertical: Option<crate::vertical::VerticalInfo>,
 }
 
 /// One shaped run: a style/font-homogeneous stretch of text, line-scoped.
@@ -239,12 +243,15 @@ pub(crate) fn built_layout(
     font_spec: &FontSpec,
     styles: &[RunStyleInfo],
     split_ranges: &[std::ops::Range<usize>],
+    extra_features: &[(parley::setting::Tag, u16)],
     width: f32,
 ) -> parley::Layout<[u8; 4]> {
     let shaped = if styles.is_empty() && split_ranges.is_empty() {
-        shaper.shape_text(text, width, font_spec)
+        shaper.shape_text_and_features(text, width, font_spec, extra_features)
     } else {
-        shaper.shape_text_with_styles(text, width, font_spec, styles, split_ranges)
+        shaper.shape_text_with_styles_and_features(
+            text, width, font_spec, styles, split_ranges, extra_features,
+        )
     };
     shaped.layout
 }
@@ -256,7 +263,28 @@ pub fn shape_line(
     styles: &[RunStyleInfo],
     split_ranges: &[std::ops::Range<usize>],
 ) -> ShapedText {
-    let layout = built_layout(shaper, text, font_spec, styles, split_ranges, f32::MAX);
+    shape_line_with_features(shaper, text, font_spec, styles, split_ranges, &[])
+}
+
+/// [`shape_line`] with extra shaping features appended after the default
+/// `liga=0` (phase 6b: `vert`/`vrt2` — see `crate::vertical`).
+pub(crate) fn shape_line_with_features(
+    shaper: &mut TextShaper,
+    text: &str,
+    font_spec: &FontSpec,
+    styles: &[RunStyleInfo],
+    split_ranges: &[std::ops::Range<usize>],
+    extra_features: &[(parley::setting::Tag, u16)],
+) -> ShapedText {
+    let layout = built_layout(
+        shaper,
+        text,
+        font_spec,
+        styles,
+        split_ranges,
+        extra_features,
+        f32::MAX,
+    );
 
     // Runs are Parley's line-scoped run views (the same views today's
     // fragment extraction consumes). Sort each line's views by text start —
@@ -318,6 +346,7 @@ pub fn shape_line(
                     glyphs: cluster_relative_glyphs(&c),
                     style_index,
                     source_char: text[c.text_range().start..].chars().next(),
+                    vertical: None,
                 }
             })
             .collect();

@@ -1,3 +1,6 @@
 # Linebender git deps (xilem/masonry @ 271a27a6) declare rust-version 1.96.
 [toolchain]
 channel = "1.98.1"
+# CI's fresh rustup installs no components by default — the workflow's
+# clippy step needs the component (local hosts already have it).
+components = ["clippy"]

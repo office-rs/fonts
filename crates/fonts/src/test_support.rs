@@ -36,7 +36,7 @@ pub fn oracle_break_points(
     split_ranges: &[std::ops::Range<usize>],
     width: f32,
 ) -> Vec<ParleyBreak> {
-    let layout = built_layout(shaper, text, font_spec, styles, split_ranges, width);
+    let layout = built_layout(shaper, text, font_spec, styles, split_ranges, &[], width);
     let is_rtl = layout.is_rtl();
     layout
         .lines()
