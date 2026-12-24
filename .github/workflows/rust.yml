@@ -21,6 +21,12 @@ jobs:
         run: rustup show active-toolchain
       - name: Install wasm32 + ohos targets
         run: rustup target add wasm32-unknown-unknown x86_64-unknown-linux-ohos
+      # The default-target build keeps parley's  feature (only the
+      # ohos table strips it) — fontique's fontconfig backend needs
+      # pkg-config + libfontconfig on the runner. CI has failed on this
+      # since the crate moved here (both main push runs); install it.
+      - name: Install fontconfig (parley system feature)
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libfontconfig1-dev
       - name: Test
         run: cargo test -p office-rs-fonts
       - name: Clippy (deny set — stock is zero)
