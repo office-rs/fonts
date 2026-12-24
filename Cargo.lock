@@ -408,6 +408,7 @@ dependencies = [
  "memmap2",
  "parley",
  "peniko",
+ "read-fonts 0.47.0",
  "swash",
  "unicode-linebreak",
 ]

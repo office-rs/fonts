@@ -68,3 +68,19 @@ opportunities come from `unicode-linebreak`, spec §7.1),
   cell-top→baseline offset (VORG, else tsb+ymax, else hhea ascent).
   Classification of ambiguous characters (`〜`, `…`, `—`, curly quotes,
   halfwidth kana) is on the phase 6b WPS 对拍 list.
+
+- **Math tables (phase 6c)**: `math_table.rs` reads the OpenType `MATH` table
+  into owned data (`MathTable`: `MathConstants` + per-glyph italics
+  correction / top-accent attachment / extended shape + vertical/horizontal
+  `Construction`s + a full `cmap` char map). **read-fonts 0.47 is a direct
+  dependency** — the spike ruled skrifa out (0.50 has no MATH API beyond raw
+  table bytes) and hand-parsing out (read-fonts' generated `tables::math` is
+  bounds-checked and ppem-aware). Values stay in font units; `MathConstants`
+  carries `upem` and `scaled(font_size)` converts to px (the three
+  percentage fields pass through unchanged; the `-1` script-percentage
+  sentinel resolves to 70 %/50 %). `sources/NotoSansMath-Regular.otf`
+  (v3.000, OFL) is the golden math font — shipped FULL: fontTools 4.65
+  crashes subsetting this font's `MathVariants` closure, and
+  `--no-subset-tables+=MATH` alone would leave the table referencing
+  dropped/renumbered glyphs. Tests pin probed font facts
+  (`math_table_tests.rs`).
