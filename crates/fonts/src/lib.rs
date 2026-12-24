@@ -13,6 +13,7 @@
 pub mod font_loader;
 pub mod font_strip_bitmaps;
 pub mod glyph;
+pub mod math_table;
 pub mod parley_font;
 pub mod registry;
 pub mod shaped_text;
@@ -24,6 +25,8 @@ pub mod vertical;
 
 #[cfg(all(test, feature = "test-support"))]
 mod test_support_tests;
+#[cfg(test)]
+mod math_table_tests;
 #[cfg(test)]
 mod shaped_text_tests;
 #[cfg(test)]

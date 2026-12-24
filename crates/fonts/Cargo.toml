@@ -26,6 +26,12 @@ swash = "0.2"
 # Soft line-break opportunities for ShapedText (UAX #14 rules; spec
 # 2026-12-18 §7.1 keeps the two opportunity paths consistent).
 unicode-linebreak = "0.1.5"
+# The MATH table (layout redesign phase 6c Task 0 spike): skrifa 0.50
+# exposes no MATH API at all (only raw table bytes — wordcraft extracts
+# bytes through it and hand-parses); read-fonts 0.47 ships the generated
+# `tables::math` (constants, glyph info, variants) this crate reads
+# through into owned data.
+read-fonts = "0.47.0"
 
 # parley lives in mutually exclusive target tables (cargo UNIONS the
 # general [dependencies] with [target.*.dependencies], it does not
